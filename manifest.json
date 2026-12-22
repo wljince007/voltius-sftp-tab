@@ -7,7 +7,7 @@
   "icon": "lucide:folder-open",
   "desktopOnly": true,
   "permissions": [
-    "connections:read",
+    "ui",
     "ui-contributions",
     "storage",
     "notifications",

@@ -31,7 +31,7 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 
 | Permission | Why |
 | --- | --- |
-| `connections:read` | Read host, port, username, auth type and ssh-config alias for the chosen session. |
+| `ui` | Register the plugin's translation catalog (`api.i18n`). |
 | `ui-contributions` | Add **Open SFTP tab** to the session context menu. |
 | `storage` | Persist the per-platform launch templates. |
 | `notifications` | Show errors when the executable is missing or launching fails. |
