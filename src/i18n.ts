@@ -1,0 +1,38 @@
+import type { PluginI18nCatalog } from "@voltius/plugin-types";
+
+export const messages: PluginI18nCatalog = {
+  en: {
+    "settings.label": "Local SFTP Tab",
+    "settings.heading": "Local sftp terminal",
+    "settings.desc": "Launch templates for the local sftp client opened from an SSH tab.",
+    "settings.command": "Command",
+    "settings.cwd": "Working directory",
+    "settings.cwdPlaceholder": "Empty uses the default directory",
+    "settings.args": "Arguments (one per line)",
+    "settings.env": "Environment (KEY=VALUE, one per line)",
+    "settings.reset": "Reset to defaults",
+    "menu.open": "Open SFTP tab",
+    "disabled.unsupported": "Not supported for this session",
+    "disabled.noConnection": "Connection not found",
+    "disabled.jumpHosts": "Jump hosts and proxies need an imported ~/.ssh/config host",
+    "disabled.emptyCommand": "Set the local sftp command in the plugin settings",
+    "errors.launch": "Could not open the SFTP tab: {{message}}",
+  },
+  zh: {
+    "settings.label": "本地 SFTP 标签页",
+    "settings.heading": "本地 sftp 终端",
+    "settings.desc": "从 SSH 标签页打开本地 sftp 客户端时使用的启动模板。",
+    "settings.command": "命令",
+    "settings.cwd": "工作目录",
+    "settings.cwdPlaceholder": "留空使用默认目录",
+    "settings.args": "参数（每行一个）",
+    "settings.env": "环境变量（KEY=VALUE，每行一个）",
+    "settings.reset": "恢复默认",
+    "menu.open": "打开 SFTP 标签页",
+    "disabled.unsupported": "当前会话不支持",
+    "disabled.noConnection": "未找到连接",
+    "disabled.jumpHosts": "跳板机和代理需使用从 ~/.ssh/config 导入的主机",
+    "disabled.emptyCommand": "请在插件设置中填写本地 sftp 命令",
+    "errors.launch": "无法打开 SFTP 标签页：{{message}}",
+  },
+};
