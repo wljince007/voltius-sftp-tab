@@ -7,7 +7,7 @@ export const KEY_FILE_PLACEHOLDER = "{keyFile}";
 export const LOCAL_SFTP_PLATFORMS: readonly LocalSftpPlatform[] = ["linux", "macos", "windows"];
 
 export const DEFAULT_ARGS: readonly string[] = [
-  "-oStrictHostKeyChecking=no",
+  "-oStrictHostKeyChecking=accept-new",
   "-oServerAliveInterval=30",
   "-oServerAliveCountMax=1051200",
   "-oTCPKeepAlive=yes",

@@ -5,7 +5,6 @@ import type {
   PluginSession,
   UISlot,
 } from "@voltius/plugin-types";
-
 export type LocalSftpPlatform = "linux" | "macos" | "windows";
 
 export interface LocalSftpTemplate {
@@ -44,15 +43,27 @@ export interface LocalCommandTabSpec {
   keyFromConnectionId?: string;
 }
 
+export interface LocalSftpShortcut {
+  id: string;
+  label: string | (() => string);
+  description?: string | (() => string);
+  defaultKey?: string;
+  execute: () => void | Promise<void>;
+}
+
 /** PluginAPI additions shipped in Voltius ≥ 0.99.0. */
 export interface LocalSftpPluginAPI extends Omit<PluginAPI, "sessions"> {
   platform(): Promise<string>;
   sessions: PluginAPI["sessions"] & {
     openLocalCommand(spec: LocalCommandTabSpec): Promise<string>;
   };
+  /** Shortcut contributions added after 0.99.0. */
+  shortcuts?: {
+    register(shortcut: LocalSftpShortcut): () => void;
+  };
 }
 
-export type SftpMenuItem = ContributedAction & { disabledReason?: string };
+export type SftpMenuItem = ContributedAction & { disabledReason?: string; shortcutId?: string };
 
 /** `session.contextMenu` is a UI slot added in Voltius ≥ 0.99.0. */
 export const SESSION_CONTEXT_MENU_SLOT = "session.contextMenu" as UISlot;

@@ -2,7 +2,7 @@ import type { PluginManifest, PluginRegisterFn } from "@voltius/plugin-types";
 import manifestJson from "../manifest.json";
 import { messages } from "./i18n";
 import { createSettingsPage } from "./SettingsPage";
-import { buildMenuAction } from "./sftp";
+import { buildMenuAction, openSftpTabForActiveSession, SFTP_SHORTCUT_ID } from "./sftp";
 import {
   STORAGE_KEY, defaultTemplates, loadTemplates, localSftpPlatformFor, platformFromNavigator,
 } from "./templates";
@@ -42,9 +42,17 @@ export default function register(rawApi: Parameters<PluginRegisterFn>[0]): () =>
     (ctx) => buildMenuAction(api, ctx, platform, templates),
   );
 
+  const offShortcut = api.shortcuts?.register({
+    id: SFTP_SHORTCUT_ID,
+    label: () => api.i18n.t("menu.open"),
+    description: () => api.i18n.t("shortcut.desc"),
+    execute: () => openSftpTabForActiveSession(api, platform, templates),
+  }) ?? (() => {});
+
   return () => {
     offSettingsChanged();
     offSettingsPage();
     offMenu();
+    offShortcut();
   };
 }

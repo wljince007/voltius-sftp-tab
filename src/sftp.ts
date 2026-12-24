@@ -50,6 +50,8 @@ export function sftpTabTitle(connection: PluginConnectionExt): string {
   return `sftp_${connection.name?.trim() || connection.host}`;
 }
 
+export const SFTP_SHORTCUT_ID = "open-sftp-tab";
+
 export function buildMenuAction(
   api: LocalSftpPluginAPI,
   ctx: SessionContextMenuContext,
@@ -62,12 +64,35 @@ export function buildMenuAction(
   const action: SftpMenuItem = {
     label: api.i18n.t("menu.open"),
     icon: "lucide:folder-open",
+    shortcutId: SFTP_SHORTCUT_ID,
     ...(reason ? { disabledReason: api.i18n.t(`disabled.${reason}`) } : {}),
     onClick: () => {
       if (!reason && ctx.connection) void openSftpTab(api, platform, template, ctx);
     },
   };
   return [action];
+}
+
+/** Shortcut entry point: acts on the active SSH session, if any. */
+export async function openSftpTabForActiveSession(
+  api: LocalSftpPluginAPI,
+  platform: LocalSftpPlatform,
+  templates: Record<LocalSftpPlatform, LocalSftpTemplate>,
+): Promise<void> {
+  const active = api.sessions.getActive();
+  if (!active || active.type !== "ssh") return;
+  const session = active as SessionContextMenuContext["session"];
+  const connection = session.connectionId
+    ? await api.connections.get(session.connectionId).catch(() => null) as PluginConnectionExt | null
+    : null;
+  const template = templates[platform];
+  const reason = blockReason({ session, connection, template });
+  if (reason) {
+    api.notifications.toast(api.i18n.t(`disabled.${reason}`), { severity: "warning" });
+    return;
+  }
+  if (!connection) return;
+  await openSftpTab(api, platform, template, { session, connection, active: true });
 }
 
 /** Opens the local sftp terminal tab, falling back to the system sftp path on macOS. */

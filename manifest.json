@@ -12,6 +12,9 @@
     "storage",
     "notifications",
     "local:exec",
-    "settings-page"
+    "local:key",
+    "settings-page",
+    "sessions:read",
+    "connections:read"
   ]
 }

@@ -5,12 +5,13 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 ## Features
 
 - Session context menu entry **Open SFTP tab** for SSH sessions (tab right-click, pane header, host session rows).
+- A rebindable keyboard shortcut in **Settings → Shortcuts** (unbound by default) that opens the tab for the active SSH session; the context menu shows its current binding.
 - Opens a new local terminal tab right after the source SSH tab, titled `sftp_<connection>`, running the local `sftp` executable.
 - Three per-platform launch templates (`command`, `args`, `env`, `cwd`) editable in **Settings → Plugins → Local SFTP Tab**.
 - Defaults follow the usual sftp arguments:
 
   ```text
-  -oStrictHostKeyChecking=no
+  -oStrictHostKeyChecking=accept-new
   -oServerAliveInterval=30
   -oServerAliveCountMax=1051200
   -oTCPKeepAlive=yes
@@ -25,7 +26,7 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 
 ## Requirements
 
-- **Voltius ≥ 0.99.0** — the first release exposing the `session.contextMenu` UI slot, `api.sessions.openLocalCommand`, the `local:exec` permission, `api.platform()`, and the derived `sshConfigAlias` / `customRoute` / `containerExec` fields.
+- **Voltius ≥ 0.99.0** — the first release exposing the `session.contextMenu` UI slot, `api.sessions.openLocalCommand`, the `local:exec` permission, `api.platform()`, and the derived `sshConfigAlias` / `customRoute` / `containerExec` fields. The shortcut appears in **Settings → Shortcuts** on hosts that expose `api.shortcuts.register`; older hosts still get the context menu entry.
 
 ## Permissions
 
@@ -36,6 +37,9 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 | `storage` | Persist the per-platform launch templates. |
 | `notifications` | Show errors when the executable is missing or launching fails. |
 | `local:exec` | Gated: open a local terminal tab running the configured `sftp` program. |
+| `local:key` | Gated: resolve the connection's vault-held key into a private `{keyFile}` for the sftp command. |
+| `sessions:read` | Read the active SSH session when the shortcut is triggered. |
+| `connections:read` | Read host, port, username, auth type and ssh-config alias for the chosen session. |
 | `settings-page` | Render the template editor page. |
 
 The plugin itself never reads private-key material: when a key-auth connection is used, Voltius writes a private `0600` temp file, substitutes `{keyFile}` in the arguments, and removes the file when the tab closes.

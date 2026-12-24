@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { blockReason, buildLaunchPlan, buildMenuAction, openSftpTab, sftpTabTitle } from "./sftp";
+import { blockReason, buildLaunchPlan, buildMenuAction, openSftpTab, openSftpTabForActiveSession, sftpTabTitle, SFTP_SHORTCUT_ID } from "./sftp";
 import { KEY_FILE_PLACEHOLDER, defaultTemplates } from "./templates";
 import type { LocalSftpPluginAPI, PluginConnectionExt, SessionContextMenuContext, SftpMenuItem } from "./types";
 
@@ -15,16 +15,22 @@ const context = (over: Partial<SessionContextMenuContext> = {}): SessionContextM
   ...over,
 });
 
-function makeApi(openLocalCommand = vi.fn(async () => "local-1")) {
+function makeApi(
+  openLocalCommand = vi.fn(async () => "local-1"),
+  active: SessionContextMenuContext["session"] | null = null,
+  activeConnection: PluginConnectionExt | null = null,
+) {
+  const connectionsGet = vi.fn(async () => activeConnection);
   const api = {
     i18n: {
       t: (key: string, vars?: Record<string, string | number>) =>
         vars ? `${key}:${Object.values(vars).join(",")}` : key,
     },
     notifications: { toast: vi.fn() },
-    sessions: { openLocalCommand },
+    sessions: { openLocalCommand, getActive: () => active },
+    connections: { get: connectionsGet },
   };
-  return { api: api as unknown as LocalSftpPluginAPI, openLocalCommand, toast: api.notifications.toast };
+  return { api: api as unknown as LocalSftpPluginAPI, openLocalCommand, toast: api.notifications.toast, connectionsGet };
 }
 
 describe("blockReason", () => {
@@ -91,6 +97,7 @@ describe("menu action", () => {
     const actions = buildMenuAction(api, context({ connection: connection({ port: 2222, auth_type: "key" }) }), "linux", defaultTemplates());
     expect(actions).toHaveLength(1);
     expect(actions[0].label).toBe("menu.open");
+    expect((actions[0] as SftpMenuItem).shortcutId).toBe(SFTP_SHORTCUT_ID);
     expect((actions[0] as SftpMenuItem).disabledReason).toBeUndefined();
     actions[0].onClick!();
     await vi.waitFor(() => expect(openLocalCommand).toHaveBeenCalled());
@@ -110,6 +117,46 @@ describe("menu action", () => {
     const actions = buildMenuAction(api, context({ connection: connection({ customRoute: true }) }), "linux", defaultTemplates());
     expect((actions[0] as SftpMenuItem).disabledReason).toBe("disabled.jumpHosts");
     actions[0].onClick!();
+    expect(openLocalCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe("openSftpTabForActiveSession", () => {
+  test("opens the SFTP tab for the active SSH session", async () => {
+    const { api, openLocalCommand, connectionsGet } = makeApi(
+      vi.fn(async () => "local-1"),
+      context().session,
+      connection({ port: 2222 }),
+    );
+    await openSftpTabForActiveSession(api, "linux", defaultTemplates());
+    expect(connectionsGet).toHaveBeenCalledWith("c1");
+    expect(openLocalCommand).toHaveBeenCalledWith(expect.objectContaining({
+      program: "/usr/bin/sftp",
+      title: "sftp_prod",
+      afterSessionId: "s1",
+      args: [...defaultTemplates().linux.args, "-P", "2222", "alice@example.com"],
+    }));
+  });
+
+  test("does nothing without an active SSH session", async () => {
+    const { api, openLocalCommand, connectionsGet } = makeApi();
+    await openSftpTabForActiveSession(api, "linux", defaultTemplates());
+    expect(connectionsGet).not.toHaveBeenCalled();
+    expect(openLocalCommand).not.toHaveBeenCalled();
+
+    const local = makeApi(vi.fn(), { ...context().session, type: "local" }, null);
+    await openSftpTabForActiveSession(local.api, "linux", defaultTemplates());
+    expect(local.openLocalCommand).not.toHaveBeenCalled();
+  });
+
+  test("toasts the disabled reason when the active session is blocked", async () => {
+    const { api, toast, openLocalCommand } = makeApi(
+      vi.fn(),
+      context().session,
+      connection({ customRoute: true }),
+    );
+    await openSftpTabForActiveSession(api, "linux", defaultTemplates());
+    expect(toast).toHaveBeenCalledWith("disabled.jumpHosts", { severity: "warning" });
     expect(openLocalCommand).not.toHaveBeenCalled();
   });
 });
