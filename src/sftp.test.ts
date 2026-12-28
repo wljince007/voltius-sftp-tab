@@ -64,10 +64,41 @@ describe("blockReason", () => {
     expect(blockReason({ session: context().session, connection: connection({ sshConfigAlias: "-D" }), template })).toBe("invalidTarget");
   });
 
-  test("an ssh-config alias makes routed hosts available", () => {
+  test("an ssh-config alias lets sftp follow jump hosts itself", () => {
+    expect(blockReason({
+      session: context().session,
+      connection: connection({
+        customRoute: true,
+        sshConfigAlias: "prod-alias",
+        jump_hosts: [{ id: "j", connection_id: "c2", host: "h", port: 22 }],
+      }),
+      template,
+    })).toBeNull();
+  });
+
+  test("blocks a proxy set in Voltius even when an ssh-config alias exists", () => {
+    const jumpHosts = [{ id: "j", connection_id: "c2", host: "h", port: 22 }];
+    // customRoute without jump hosts is the global or policy proxy (Voltius >= 0.99.x).
     expect(blockReason({
       session: context().session,
       connection: connection({ customRoute: true, sshConfigAlias: "prod-alias" }),
+      template,
+    })).toBe("routed");
+    // A per-host proxy override, with or without jump hosts.
+    expect(blockReason({
+      session: context().session,
+      connection: connection({ sshConfigAlias: "prod-alias", proxy: { mode: "http", host: "proxy.lan", port: 8080 } }),
+      template,
+    })).toBe("routed");
+    expect(blockReason({
+      session: context().session,
+      connection: connection({ sshConfigAlias: "prod-alias", jump_hosts: jumpHosts, proxy: { mode: "socks5" } }),
+      template,
+    })).toBe("routed");
+    // A host set to connect directly is not routed by a proxy.
+    expect(blockReason({
+      session: context().session,
+      connection: connection({ sshConfigAlias: "prod-alias", jump_hosts: jumpHosts, customRoute: true, proxy: { mode: "direct" } }),
       template,
     })).toBeNull();
   });

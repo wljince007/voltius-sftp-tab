@@ -21,6 +21,7 @@ export interface PluginConnectionExt extends PluginConnection {
   sshConfigAlias?: string;
   customRoute?: boolean;
   /** Present at runtime (full Connection record); not in the published plugin types. */
+  proxy?: { mode?: string; command?: string; host?: string; port?: number; username?: string };
   netbird?: Record<string, unknown>;
   port_knock?: { enabled?: boolean };
 }

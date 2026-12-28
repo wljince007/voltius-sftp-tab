@@ -22,6 +22,17 @@ function needsSshConfigRoute(connection: PluginConnectionExt): boolean {
 }
 
 /**
+ * A proxy set in Voltius — per host, global, or enforced by policy — which sftp cannot follow,
+ * because it is not in the user's ~/.ssh/config, so an alias does not help. Since Voltius reports
+ * the global proxy through `customRoute`, a custom route without jump hosts can only be a proxy.
+ */
+function hasVoltiusProxy(connection: PluginConnectionExt): boolean {
+  const proxy = connection.proxy;
+  if (proxy && (proxy.mode !== "direct" || !!proxy.command?.trim())) return true;
+  return !!connection.customRoute && (connection.jump_hosts?.length ?? 0) === 0;
+}
+
+/**
  * sftp parses any argument starting with `-` as an option (`-D` runs a local command), and these
  * fields can come from an import or a vault shared with other people. Names that would be read as
  * an option are refused rather than passed through.
@@ -46,7 +57,7 @@ export function blockReason(input: {
   const { session, connection, template } = input;
   if (session.type !== "ssh" || session.containerExec) return "unsupported";
   if (!connection) return "noConnection";
-  if (needsVoltiusRouting(connection)) return "routed";
+  if (needsVoltiusRouting(connection) || hasVoltiusProxy(connection)) return "routed";
   if (!connection.sshConfigAlias && needsSshConfigRoute(connection)) return "routed";
   if (hasUnsafeTarget(connection)) return "invalidTarget";
   if (!template || !template.command.trim()) return "emptyCommand";
