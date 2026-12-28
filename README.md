@@ -20,7 +20,7 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 
 - Connection handling:
   - Hosts managed by `~/.ssh/config` pass `[user@]<alias>` to `sftp`, letting OpenSSH resolve ProxyJump/ProxyCommand/IdentityFile itself. The username and key held by Voltius are kept.
-  - Other hosts get `-i <temp key file>` with `-oIdentitiesOnly=yes` (when Voltius has vault-held key material), `-P <port>` for non-default ports, and `[user@]host`.
+  - Other hosts get `-i <temp key file>` (when Voltius has vault-held key material), `-P <port>` for non-default ports, and `[user@]host`. Hosts keyed by the SSH agent are left to the agent. If ssh offers too many agent keys and ends in "Too many authentication failures", add `-oIdentitiesOnly=yes` to the template arguments yourself — the plugin does not, because Voltius drops `-i {keyFile}` for agent-keyed hosts and the option would then hide the agent key.
   - The destination is always preceded by `--`, and a username, host or alias starting with `-` is refused, so it can never be read as an sftp option. IPv6 literals are bracketed (`alice@[2001:db8::1]`).
   - Password-auth hosts let `sftp` prompt in the terminal.
   - Jump hosts, non-direct proxies, port knocking and NetBird peers are disabled with a reason when no ssh-config alias covers them — a plain `sftp` process cannot follow them.

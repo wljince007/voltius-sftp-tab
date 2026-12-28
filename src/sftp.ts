@@ -63,9 +63,9 @@ export function buildLaunchPlan(template: LocalSftpTemplate, connection: PluginC
   const args = [...template.args];
   let keyFromConnectionId: string | undefined;
   if (connection.auth_type === "key") {
-    // IdentitiesOnly keeps ssh from offering every agent key first, which can end in
-    // "Too many authentication failures" before the -i key is tried.
-    args.push("-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes");
+    // Not paired with -oIdentitiesOnly=yes: when the key lives in the agent Voltius drops
+    // `-i {keyFile}` but would leave the option behind, which makes ssh ignore the agent key.
+    args.push("-i", KEY_FILE_PLACEHOLDER);
     keyFromConnectionId = connection.id;
   }
   // An ssh-config alias lets OpenSSH resolve the port, jump hosts and proxies itself.
