@@ -39,10 +39,29 @@ describe("blockReason", () => {
     expect(blockReason({ session: { ...context().session, containerExec: true }, connection: connection(), template })).toBe("unsupported");
     expect(blockReason({ session: { ...context().session, type: "local" }, connection: connection(), template })).toBe("unsupported");
     expect(blockReason({ session: context().session, connection: null, template })).toBe("noConnection");
-    expect(blockReason({ session: context().session, connection: connection({ customRoute: true }), template })).toBe("jumpHosts");
-    expect(blockReason({ session: context().session, connection: connection({ jump_hosts: [{ id: "j", connection_id: "c2", host: "h", port: 22 }] }), template })).toBe("jumpHosts");
+    expect(blockReason({ session: context().session, connection: connection({ customRoute: true }), template })).toBe("routed");
+    expect(blockReason({ session: context().session, connection: connection({ jump_hosts: [{ id: "j", connection_id: "c2", host: "h", port: 22 }] }), template })).toBe("routed");
     expect(blockReason({ session: context().session, connection: connection(), template: { ...template, command: "  " } })).toBe("emptyCommand");
     expect(blockReason({ session: context().session, connection: connection(), template })).toBeNull();
+  });
+
+  test("blocks NetBird and port-knock hosts a local sftp cannot reach", () => {
+    expect(blockReason({ session: context().session, connection: connection({ netbird: { issuer: "https://nb" } }), template })).toBe("routed");
+    expect(blockReason({ session: context().session, connection: connection({ port_knock: { enabled: true } }), template })).toBe("routed");
+    expect(blockReason({ session: context().session, connection: connection({ port_knock: { enabled: false } }), template })).toBeNull();
+    // An ssh-config alias cannot carry a knock or a NetBird device flow.
+    expect(blockReason({
+      session: context().session,
+      connection: connection({ netbird: { issuer: "https://nb" }, sshConfigAlias: "prod-alias" }),
+      template,
+    })).toBe("routed");
+  });
+
+  test("refuses a user, host or alias that sftp would read as an option", () => {
+    expect(blockReason({ session: context().session, connection: connection({ username: "-oProxyCommand=touch /tmp/pwn" }), template })).toBe("invalidTarget");
+    expect(blockReason({ session: context().session, connection: connection({ username: " -D" }), template })).toBe("invalidTarget");
+    expect(blockReason({ session: context().session, connection: connection({ host: "-D" }), template })).toBe("invalidTarget");
+    expect(blockReason({ session: context().session, connection: connection({ sshConfigAlias: "-D" }), template })).toBe("invalidTarget");
   });
 
   test("an ssh-config alias makes routed hosts available", () => {
@@ -59,23 +78,37 @@ describe("buildLaunchPlan", () => {
 
   test("appends user@host and a non-default port after template args", () => {
     expect(buildLaunchPlan(template, connection({ port: 2222 }))).toEqual({
-      args: [...template.args, "-P", "2222", "alice@example.com"],
+      args: [...template.args, "-P", "2222", "--", "alice@example.com"],
       keyFromConnectionId: undefined,
     });
   });
 
-  test("omits default port and passes key material via keyFromConnectionId", () => {
+  test("passes key material via keyFromConnectionId and limits it to that key", () => {
     expect(buildLaunchPlan(template, connection({ auth_type: "key" }))).toEqual({
-      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "alice@example.com"],
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "--", "alice@example.com"],
       keyFromConnectionId: "c1",
     });
   });
 
-  test("uses the ssh-config alias alone when present", () => {
-    expect(buildLaunchPlan(template, connection({ sshConfigAlias: "prod-alias", auth_type: "key", port: 2222 }))).toEqual({
-      args: [...template.args, "prod-alias"],
+  test("keeps the chosen user and key for an ssh-config alias", () => {
+    expect(buildLaunchPlan(template, connection({ sshConfigAlias: "prod-alias", port: 2222 }))).toEqual({
+      args: [...template.args, "--", "alice@prod-alias"],
       keyFromConnectionId: undefined,
     });
+    expect(buildLaunchPlan(template, connection({ sshConfigAlias: "prod-alias", auth_type: "key" }))).toEqual({
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "--", "alice@prod-alias"],
+      keyFromConnectionId: "c1",
+    });
+  });
+
+  test("brackets IPv6 literals so sftp does not split them at the first colon", () => {
+    expect(buildLaunchPlan(template, connection({ host: "2001:db8::1" })).args.slice(-2)).toEqual(["--", "alice@[2001:db8::1]"]);
+    expect(buildLaunchPlan(template, connection({ host: "[2001:db8::1]" })).args.at(-1)).toBe("alice@[2001:db8::1]");
+    expect(buildLaunchPlan(template, connection({ host: "2001:db8::1", username: undefined })).args.at(-1)).toBe("[2001:db8::1]");
+  });
+
+  test("always ends the option list before the destination", () => {
+    expect(buildLaunchPlan(template, connection({ username: "-D" })).args.slice(-2)).toEqual(["--", "-D@example.com"]);
   });
 
   test("names the tab sftp_<connection>", () => {
@@ -103,7 +136,7 @@ describe("menu action", () => {
     await vi.waitFor(() => expect(openLocalCommand).toHaveBeenCalled());
     expect(openLocalCommand).toHaveBeenCalledWith({
       program: "/usr/bin/sftp",
-      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-P", "2222", "alice@example.com"],
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "-P", "2222", "--", "alice@example.com"],
       env: {},
       cwd: undefined,
       title: "sftp_prod",
@@ -115,7 +148,7 @@ describe("menu action", () => {
   test("is disabled with a translated reason when unavailable", () => {
     const { api, openLocalCommand } = makeApi();
     const actions = buildMenuAction(api, context({ connection: connection({ customRoute: true }) }), "linux", defaultTemplates());
-    expect((actions[0] as SftpMenuItem).disabledReason).toBe("disabled.jumpHosts");
+    expect((actions[0] as SftpMenuItem).disabledReason).toBe("disabled.routed");
     actions[0].onClick!();
     expect(openLocalCommand).not.toHaveBeenCalled();
   });
@@ -134,7 +167,7 @@ describe("openSftpTabForActiveSession", () => {
       program: "/usr/bin/sftp",
       title: "sftp_prod",
       afterSessionId: "s1",
-      args: [...defaultTemplates().linux.args, "-P", "2222", "alice@example.com"],
+      args: [...defaultTemplates().linux.args, "-P", "2222", "--", "alice@example.com"],
     }));
   });
 
@@ -156,7 +189,7 @@ describe("openSftpTabForActiveSession", () => {
       connection({ customRoute: true }),
     );
     await openSftpTabForActiveSession(api, "linux", defaultTemplates());
-    expect(toast).toHaveBeenCalledWith("disabled.jumpHosts", { severity: "warning" });
+    expect(toast).toHaveBeenCalledWith("disabled.routed", { severity: "warning" });
     expect(openLocalCommand).not.toHaveBeenCalled();
   });
 });

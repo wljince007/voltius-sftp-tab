@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import {
-  DEFAULT_ARGS, fallbackCommand, formatArgsLines, formatEnvLines, loadTemplates,
+  DEFAULT_ARGS, compactTemplates, fallbackCommand, formatArgsLines, formatEnvLines, loadTemplates,
   localSftpPlatformFor, parseArgsLines, parseEnvLines, platformFromNavigator, sanitizeTemplates,
   saveTemplates, STORAGE_KEY, defaultTemplates,
 } from "./templates";
@@ -10,12 +10,16 @@ describe("templates", () => {
     const t = defaultTemplates();
     expect(t.linux.command).toBe("/usr/bin/sftp");
     expect(t.macos.command).toBe("/opt/homebrew/bin/sftp");
-    expect(t.windows.command).toBe("c:\\Git\\usr\\bin\\sftp.exe");
+    expect(t.windows.command).toBe("C:\\Windows\\System32\\OpenSSH\\sftp.exe");
     for (const p of ["linux", "macos", "windows"] as const) {
       expect(t[p].args).toEqual([...DEFAULT_ARGS]);
       expect(t[p].env).toEqual({});
       expect(t[p].cwd).toBe("");
     }
+  });
+
+  test("leaves host-key checking to the user's ssh config", () => {
+    expect(DEFAULT_ARGS.join(" ")).not.toMatch(/StrictHostKeyChecking/i);
   });
 
   test("sanitizes persisted templates and fills gaps with defaults", () => {
@@ -35,7 +39,7 @@ describe("templates", () => {
     expect(formatEnvLines({ A: "1", B: "2" })).toBe("A=1\nB=2");
   });
 
-  test("loads and saves through plugin storage", async () => {
+  test("loads and saves only the fields that differ from the defaults", async () => {
     const data = new Map<string, unknown>();
     const api = {
       storage: {
@@ -46,19 +50,37 @@ describe("templates", () => {
     };
     const templates = defaultTemplates();
     templates.linux.command = "/opt/sftp";
+    templates.windows.args = ["-v"];
     await saveTemplates(api as never, templates);
-    expect(api.storage.set).toHaveBeenCalledWith(STORAGE_KEY, templates);
+    // A default left untouched is not stored, so a corrected default reaches the user later.
+    expect(api.storage.set).toHaveBeenCalledWith(STORAGE_KEY, {
+      linux: { command: "/opt/sftp" },
+      windows: { args: ["-v"] },
+    });
     const loaded = await loadTemplates(api as never);
     expect(loaded.linux.command).toBe("/opt/sftp");
+    expect(loaded.windows.args).toEqual(["-v"]);
+    expect(loaded.macos).toEqual(defaultTemplates().macos);
   });
 
-  test("maps host platforms and falls back on mac Homebrew path", () => {
+  test("stores nothing when every template is at its default", async () => {
+    const api = { storage: { set: vi.fn(async () => {}) } };
+    await saveTemplates(api as never, defaultTemplates());
+    expect(api.storage.set).toHaveBeenCalledWith(STORAGE_KEY, {});
+    expect(compactTemplates(defaultTemplates())).toEqual({});
+  });
+
+  test("maps host platforms and falls back on the platform default path", () => {
     expect(localSftpPlatformFor("macos")).toBe("macos");
     expect(localSftpPlatformFor("android")).toBeNull();
     expect(platformFromNavigator("Mozilla/5.0 (Macintosh; Intel Mac OS X)")).toBe("macos");
     expect(platformFromNavigator("Mozilla/5.0 (Windows NT 10.0)")).toBe("windows");
     expect(platformFromNavigator("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
     expect(fallbackCommand("macos", "/opt/homebrew/bin/sftp")).toBe("/usr/bin/sftp");
+    expect(fallbackCommand("windows", "C:\\Windows\\System32\\OpenSSH\\sftp.exe"))
+      .toBe("C:\\Program Files\\Git\\usr\\bin\\sftp.exe");
     expect(fallbackCommand("linux", "/usr/bin/sftp")).toBeNull();
+    // A user-chosen path is never swapped for the fallback.
+    expect(fallbackCommand("windows", "D:\\tools\\sftp.exe")).toBeNull();
   });
 });

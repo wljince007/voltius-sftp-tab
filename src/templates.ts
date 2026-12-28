@@ -6,19 +6,31 @@ export const KEY_FILE_PLACEHOLDER = "{keyFile}";
 
 export const LOCAL_SFTP_PLATFORMS: readonly LocalSftpPlatform[] = ["linux", "macos", "windows"];
 
+/**
+ * `StrictHostKeyChecking` is deliberately absent: it would override a stricter value in the
+ * user's ~/.ssh/config, and sftp cannot see the host keys Voltius has stored. It runs in a
+ * terminal tab, so it can ask.
+ */
 export const DEFAULT_ARGS: readonly string[] = [
-  "-oStrictHostKeyChecking=accept-new",
   "-oServerAliveInterval=30",
   "-oServerAliveCountMax=1051200",
   "-oTCPKeepAlive=yes",
 ];
 
+const LINUX_SFTP = "/usr/bin/sftp";
+const MACOS_SFTP = "/opt/homebrew/bin/sftp";
+const MACOS_SYSTEM_SFTP = "/usr/bin/sftp";
+const WINDOWS_OPENSSH_SFTP = "C:\\Windows\\System32\\OpenSSH\\sftp.exe";
+const WINDOWS_GIT_SFTP = "C:\\Program Files\\Git\\usr\\bin\\sftp.exe";
+
 export function defaultTemplate(platform: LocalSftpPlatform): LocalSftpTemplate {
   const command = platform === "linux"
-    ? "/usr/bin/sftp"
+    ? LINUX_SFTP
     : platform === "macos"
-      ? "/opt/homebrew/bin/sftp"
-      : "c:\\Git\\usr\\bin\\sftp.exe";
+      ? MACOS_SFTP
+      // OpenSSH's own client, in a directory users cannot write to. Git's sftp lives under
+      // Program Files, not C:\Git, and is only used as a fallback.
+      : WINDOWS_OPENSSH_SFTP;
   return { command, args: [...DEFAULT_ARGS], env: {}, cwd: "" };
 }
 
@@ -76,8 +88,30 @@ export async function loadTemplates(api: Pick<LocalSftpPluginAPI, "storage">): P
   return sanitizeTemplates(stored);
 }
 
+/**
+ * Only fields that differ from the defaults are persisted, so a corrected default reaches users
+ * who never changed that field — the settings page saves every field of a template on blur.
+ */
+export function compactTemplates(
+  templates: LocalSftpTemplates,
+): Partial<Record<LocalSftpPlatform, Partial<LocalSftpTemplate>>> {
+  const defaults = defaultTemplates();
+  const out: Partial<Record<LocalSftpPlatform, Partial<LocalSftpTemplate>>> = {};
+  for (const platform of LOCAL_SFTP_PLATFORMS) {
+    const template = templates[platform];
+    const base = defaults[platform];
+    const diff: Partial<LocalSftpTemplate> = {};
+    if (template.command !== base.command) diff.command = template.command;
+    if (template.args.join("\n") !== base.args.join("\n")) diff.args = template.args;
+    if (formatEnvLines(template.env) !== formatEnvLines(base.env)) diff.env = template.env;
+    if (template.cwd !== base.cwd) diff.cwd = template.cwd;
+    if (Object.keys(diff).length > 0) out[platform] = diff;
+  }
+  return out;
+}
+
 export async function saveTemplates(api: Pick<LocalSftpPluginAPI, "storage">, templates: LocalSftpTemplates): Promise<void> {
-  await api.storage.set(STORAGE_KEY, sanitizeTemplates(templates));
+  await api.storage.set(STORAGE_KEY, compactTemplates(sanitizeTemplates(templates)));
 }
 
 export function parseArgsLines(text: string): string[] {
@@ -104,8 +138,9 @@ export function formatEnvLines(env: Record<string, string>): string {
   return Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n");
 }
 
-/** Fallback for the macOS Homebrew sftp path when only the system OpenSSH exists. */
+/** Fallback when the default sftp path for this platform does not exist. */
 export function fallbackCommand(platform: LocalSftpPlatform, command: string): string | null {
-  if (platform === "macos" && command.trim() === "/opt/homebrew/bin/sftp") return "/usr/bin/sftp";
+  if (platform === "macos" && command.trim() === MACOS_SFTP) return MACOS_SYSTEM_SFTP;
+  if (platform === "windows" && command.trim() === WINDOWS_OPENSSH_SFTP) return WINDOWS_GIT_SFTP;
   return null;
 }

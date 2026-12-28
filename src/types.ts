@@ -20,6 +20,9 @@ export type LocalSftpTemplates = Record<LocalSftpPlatform, LocalSftpTemplate>;
 export interface PluginConnectionExt extends PluginConnection {
   sshConfigAlias?: string;
   customRoute?: boolean;
+  /** Present at runtime (full Connection record); not in the published plugin types. */
+  netbird?: Record<string, unknown>;
+  port_knock?: { enabled?: boolean };
 }
 
 /** Fields added to PluginSession by Voltius ≥ 0.99.0. */

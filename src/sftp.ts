@@ -5,7 +5,37 @@ import type {
 import { KEY_FILE_PLACEHOLDER, fallbackCommand } from "./templates";
 import type { ContributedAction } from "@voltius/plugin-types";
 
-export type BlockReason = "unsupported" | "noConnection" | "jumpHosts" | "emptyCommand";
+export type BlockReason = "unsupported" | "noConnection" | "routed" | "invalidTarget" | "emptyCommand";
+
+/**
+ * True when Voltius reaches the host through something set up outside OpenSSH — a port knock or a
+ * NetBird peer — which a plain sftp process cannot reproduce, so an ssh-config alias cannot carry
+ * it either.
+ */
+function needsVoltiusRouting(connection: PluginConnectionExt): boolean {
+  return !!connection.netbird || !!connection.port_knock?.enabled;
+}
+
+/** Jump hosts and proxy overrides, which an ssh-config alias does let OpenSSH follow itself. */
+function needsSshConfigRoute(connection: PluginConnectionExt): boolean {
+  return !!connection.customRoute || (connection.jump_hosts?.length ?? 0) > 0;
+}
+
+/**
+ * sftp parses any argument starting with `-` as an option (`-D` runs a local command), and these
+ * fields can come from an import or a vault shared with other people. Names that would be read as
+ * an option are refused rather than passed through.
+ */
+export function hasUnsafeTarget(connection: PluginConnectionExt): boolean {
+  return [connection.username, connection.host, connection.sshConfigAlias]
+    .some((value) => typeof value === "string" && value.trimStart().startsWith("-"));
+}
+
+/** sftp splits the destination at its first colon, so an IPv6 literal has to be bracketed. */
+export function formatHost(host: string): string {
+  if (host.startsWith("[") || !host.includes(":")) return host;
+  return `[${host}]`;
+}
 
 /** Why the "Open SFTP tab" action is unavailable for this session, or null when it can run. */
 export function blockReason(input: {
@@ -16,7 +46,9 @@ export function blockReason(input: {
   const { session, connection, template } = input;
   if (session.type !== "ssh" || session.containerExec) return "unsupported";
   if (!connection) return "noConnection";
-  if (!connection.sshConfigAlias && (connection.customRoute || (connection.jump_hosts?.length ?? 0) > 0)) return "jumpHosts";
+  if (needsVoltiusRouting(connection)) return "routed";
+  if (!connection.sshConfigAlias && needsSshConfigRoute(connection)) return "routed";
+  if (hasUnsafeTarget(connection)) return "invalidTarget";
   if (!template || !template.command.trim()) return "emptyCommand";
   return null;
 }
@@ -29,21 +61,27 @@ export interface SftpLaunchPlan {
 /** Connection args appended to the template's base args. */
 export function buildLaunchPlan(template: LocalSftpTemplate, connection: PluginConnectionExt): SftpLaunchPlan {
   const args = [...template.args];
-  // An ssh-config alias lets OpenSSH resolve keys, jump hosts and proxies itself.
-  if (connection.sshConfigAlias) {
-    args.push(connection.sshConfigAlias);
-    return { args };
-  }
   let keyFromConnectionId: string | undefined;
   if (connection.auth_type === "key") {
-    args.push("-i", KEY_FILE_PLACEHOLDER);
+    // IdentitiesOnly keeps ssh from offering every agent key first, which can end in
+    // "Too many authentication failures" before the -i key is tried.
+    args.push("-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes");
     keyFromConnectionId = connection.id;
   }
-  if (Number.isFinite(connection.port) && connection.port > 0 && connection.port !== 22) {
+  // An ssh-config alias lets OpenSSH resolve the port, jump hosts and proxies itself.
+  const alias = connection.sshConfigAlias;
+  if (!alias && Number.isFinite(connection.port) && connection.port > 0 && connection.port !== 22) {
     args.push("-P", String(connection.port));
   }
-  args.push(connection.username ? `${connection.username}@${connection.host}` : connection.host);
+  // `--` ends sftp's option list, so a user or host name is never read as a flag.
+  args.push("--", destination(connection, alias));
   return { args, keyFromConnectionId };
+}
+
+/** `[user@]host` for the destination; the alias resolves the rest through ~/.ssh/config. */
+function destination(connection: PluginConnectionExt, alias: string | undefined): string {
+  const host = alias ?? formatHost(connection.host);
+  return connection.username ? `${connection.username}@${host}` : host;
 }
 
 export function sftpTabTitle(connection: PluginConnectionExt): string {

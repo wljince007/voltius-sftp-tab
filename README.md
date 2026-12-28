@@ -7,22 +7,24 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 - Session context menu entry **Open SFTP tab** for SSH sessions (tab right-click, pane header, host session rows).
 - A rebindable keyboard shortcut in **Settings → Shortcuts** (unbound by default) that opens the tab for the active SSH session; the context menu shows its current binding.
 - Opens a new local terminal tab right after the source SSH tab, titled `sftp_<connection>`, running the local `sftp` executable.
-- Three per-platform launch templates (`command`, `args`, `env`, `cwd`) editable in **Settings → Plugins → Local SFTP Tab**.
+- Three per-platform launch templates (`command`, `args`, `env`, `cwd`) editable in **Settings → Plugins → Local SFTP Tab**. Only fields that differ from the defaults are stored, so a corrected default reaches existing users.
 - Defaults follow the usual sftp arguments:
 
   ```text
-  -oStrictHostKeyChecking=accept-new
   -oServerAliveInterval=30
   -oServerAliveCountMax=1051200
   -oTCPKeepAlive=yes
   ```
 
+  Host-key checking is deliberately left to the user's `~/.ssh/config`: the tab is a terminal, so `sftp` can ask, and the plugin cannot see the host keys Voltius has stored.
+
 - Connection handling:
-  - Hosts managed by `~/.ssh/config` pass their alias to `sftp`, letting OpenSSH resolve ProxyJump/ProxyCommand/IdentityFile itself.
-  - Other hosts get `-i <temp key file>` (when Voltius has vault-held key material), `-P <port>` for non-default ports, and `[user@]host`.
+  - Hosts managed by `~/.ssh/config` pass `[user@]<alias>` to `sftp`, letting OpenSSH resolve ProxyJump/ProxyCommand/IdentityFile itself. The username and key held by Voltius are kept.
+  - Other hosts get `-i <temp key file>` with `-oIdentitiesOnly=yes` (when Voltius has vault-held key material), `-P <port>` for non-default ports, and `[user@]host`.
+  - The destination is always preceded by `--`, and a username, host or alias starting with `-` is refused, so it can never be read as an sftp option. IPv6 literals are bracketed (`alice@[2001:db8::1]`).
   - Password-auth hosts let `sftp` prompt in the terminal.
-  - Jump hosts and non-direct proxies without an ssh-config alias are disabled with a reason.
-  - On macOS, a missing `/opt/homebrew/bin/sftp` falls back to `/usr/bin/sftp`.
+  - Jump hosts, non-direct proxies, port knocking and NetBird peers are disabled with a reason when no ssh-config alias covers them — a plain `sftp` process cannot follow them.
+  - On macOS, a missing `/opt/homebrew/bin/sftp` falls back to `/usr/bin/sftp`. On Windows the default is `C:\Windows\System32\OpenSSH\sftp.exe`, falling back to `C:\Program Files\Git\usr\bin\sftp.exe`.
 
 ## Requirements
 
@@ -42,7 +44,7 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 | `connections:read` | Read host, port, username, auth type and ssh-config alias for the chosen session. |
 | `settings-page` | Render the template editor page. |
 
-The plugin itself never reads private-key material: when a key-auth connection is used, Voltius writes a private `0600` temp file, substitutes `{keyFile}` in the arguments, and removes the file when the tab closes.
+The plugin itself never reads private-key material: when a key-auth connection is used, Voltius writes a temporary key file (`0600` on macOS and Linux; Windows has no equivalent POSIX mode), substitutes `{keyFile}` in the arguments, and removes the file when the tab closes.
 
 ## Install
 
