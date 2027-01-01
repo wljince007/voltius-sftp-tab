@@ -1,8 +1,8 @@
 {
   "id": "voltius-sftp-tab",
   "name": "Local SFTP Tab",
-  "version": "1.0.3",
-  "minAppVersion": "0.99.0",
+  "version": "1.0.4",
+  "minAppVersion": "0.101.0",
   "description": "Open a local sftp terminal tab for the current SSH session, with editable per-platform launch templates and the connection's key passed to sftp.",
   "icon": "lucide:folder-open",
   "desktopOnly": true,

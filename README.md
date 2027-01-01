@@ -28,7 +28,7 @@ A Voltius plugin that opens a local `sftp` client terminal tab for the current S
 
 ## Requirements
 
-- **Voltius ≥ 0.99.0** — the first release exposing the `session.contextMenu` UI slot, `api.sessions.openLocalCommand`, the `local:exec` permission, `api.platform()`, and the derived `sshConfigAlias` / `customRoute` / `containerExec` fields. The shortcut appears in **Settings → Shortcuts** on hosts that expose `api.shortcuts.register`; older hosts still get the context menu entry.
+- **Voltius ≥ 0.101.0** — 0.99.0 added the APIs this plugin needs (`session.contextMenu`, `api.sessions.openLocalCommand`, `local:exec`, `api.platform()` and the derived `sshConfigAlias` / `customRoute` / `containerExec` fields), but 0.101.0 is the first release that resolves an agent key into `{keyFile}` and removes `-oIdentitiesOnly=yes` for hosts that take any agent key. On an older host that option is left behind and hides the agent key, so this plugin requires 0.101.0. The shortcut appears in **Settings → Shortcuts** on hosts that expose `api.shortcuts.register`.
 
 ## Permissions
 
