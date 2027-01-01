@@ -116,13 +116,17 @@ describe("buildLaunchPlan", () => {
 
   test("passes key material via keyFromConnectionId without disabling agent keys", () => {
     expect(buildLaunchPlan(template, connection({ auth_type: "key" }))).toEqual({
-      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "--", "alice@example.com"],
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "--", "alice@example.com"],
       keyFromConnectionId: "c1",
     });
   });
 
-  test("never disables agent identities, which would break hosts keyed by the agent", () => {
-    expect(buildLaunchPlan(template, connection({ auth_type: "key" })).args.join(" ")).not.toMatch(/IdentitiesOnly/);
+  test("pairs IdentitiesOnly with the key file so a crowded agent cannot exhaust the attempts", () => {
+    // Voltius drops the option itself for hosts that take any agent key (VoltiusApp/voltius#1317).
+    const args = buildLaunchPlan(template, connection({ auth_type: "key" })).args;
+    const keyFile = args.indexOf(KEY_FILE_PLACEHOLDER);
+    expect(args[keyFile - 1]).toBe("-i");
+    expect(args[keyFile + 1]).toBe("-oIdentitiesOnly=yes");
   });
 
   test("keeps the chosen user and key for an ssh-config alias", () => {
@@ -131,7 +135,7 @@ describe("buildLaunchPlan", () => {
       keyFromConnectionId: undefined,
     });
     expect(buildLaunchPlan(template, connection({ sshConfigAlias: "prod-alias", auth_type: "key" }))).toEqual({
-      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "--", "alice@prod-alias"],
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "--", "alice@prod-alias"],
       keyFromConnectionId: "c1",
     });
   });
@@ -171,7 +175,7 @@ describe("menu action", () => {
     await vi.waitFor(() => expect(openLocalCommand).toHaveBeenCalled());
     expect(openLocalCommand).toHaveBeenCalledWith({
       program: "/usr/bin/sftp",
-      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-P", "2222", "--", "alice@example.com"],
+      args: [...template.args, "-i", KEY_FILE_PLACEHOLDER, "-oIdentitiesOnly=yes", "-P", "2222", "--", "alice@example.com"],
       env: {},
       cwd: undefined,
       title: "sftp_prod",
